@@ -1,0 +1,46 @@
+﻿<Page x:Class="RadioStream.MainPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:local="using:RadioStream" Loaded="Page_Loaded"
+      xmlns:utu="using:Uno.Toolkit.UI" Background="#ab1f1f1f">
+  <ScrollViewer IsTabStop="True">
+    <Grid utu:SafeArea.Insets="VisibleBounds" VerticalAlignment="Center">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <InfoBar x:Name="MainInfoBar" Visibility="Collapsed" CloseButtonClick="MainInfoBar_CloseButtonClick" Margin="40,15,40,0"/>
+            <Grid Grid.Row="1" Padding="40,10">
+                <StackPanel Spacing="10">
+                   <AutoSuggestBox x:Name="ApiUrl" Header="Api server url" PlaceholderText="Api server url" QueryIcon="Save" QuerySubmitted="ApiUrl_QuerySubmitted"/>
+                   <AutoSuggestBox x:Name="MediaUrl" Header="Radio stream url" PlaceholderText="Radio stream url" IsEnabled="False" QueryIcon="Save" QuerySubmitted="MediaUrl_QuerySubmitted"/>
+
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Button x:Name="Sync" Click="Sync_Click">
+                            <FontIcon Glyph="&#xE895;" />
+                        </Button>
+                        <Grid ColumnSpacing="10" Grid.Column="1">
+                            <Grid.ColumnDefinitions>
+
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            
+                            <Slider x:Name="Volume" Value="50" IsEnabled="False" Grid.Column="0" VerticalAlignment="Center" ManipulationMode="All" ManipulationCompleted="Volume_ManipulationCompleted"/>
+                            <TextBlock x:Name="VolumeText" Text="50%" Grid.Column="1" VerticalAlignment="Center"/>
+                        </Grid>
+                        <Button x:Name="PlayPauseButton" Grid.Column="2" IsEnabled="False" Tag="Play" Click="PlayPauseButton_Click">
+                            <FontIcon x:Name="PlayPauseIcon" Glyph="&#xE768;" />
+                        </Button>
+                    </Grid>
+                </StackPanel>
+            </Grid>
+
+</Grid>
+  </ScrollViewer>
+</Page>

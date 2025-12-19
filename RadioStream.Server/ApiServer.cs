@@ -1,0 +1,276 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+
+namespace RadioStream.Server;
+
+public class ApiServer
+{
+    public static ApiSettings Settings { get; set; } = ApiSettings.Load();
+    private WebMediaPlayer? MediaPlayer { get; set; }
+    private HttpListenerResponse? LastResonse;
+    private string LocalUrl = $"http://{GetLocalIPAddress()}:2829/";
+
+    public void Start()
+    {
+        if (Settings.MediaUrl != null)
+            MediaPlayer = new WebMediaPlayer(Settings.MediaUrl);
+        
+        // Create an HTTP listener
+        HttpListener listener = new HttpListener();
+        listener.Prefixes.Add(LocalUrl);
+        listener.Start();
+
+        Log($"Listening for requests at {LocalUrl}", LogLevel.Information);
+
+        // Handle requests asynchronously
+        Task.Run(() => HandleRequests(listener));
+
+        Console.ReadLine();
+        listener.Stop();
+    }
+
+    private async Task HandleRequests(HttpListener listener)
+    {
+        try
+        {
+            while (listener.IsListening)
+            {
+                var context = await listener.GetContextAsync();
+                var request = context.Request;
+                LastResonse = context.Response;
+
+                Log($"{request.Url?.AbsolutePath}{request.Url?.Query}", LogLevel.Information);
+
+                // Basic routing
+                switch (request.Url?.AbsolutePath.ToLower())
+                {
+                    case "/setmediaurl":
+                    case "/smu":
+                        var Url = request.Url.Query.Split(new string[] { "?url=" }, StringSplitOptions.None).Last();
+                        Settings.MediaUrl = Url;
+                        Settings.Save();
+
+                        try
+                        {
+                            if (MediaPlayer != null)
+                            {
+                                MediaPlayer.Stop();
+                                MediaPlayer = null;
+                            }
+                            MediaPlayer = new WebMediaPlayer(Settings.MediaUrl);
+                            Thread.Sleep(3000);
+                            MediaPlayer.Volume = Settings.Volume;
+                            Log($"[SetMediaUrl] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
+                            ApiReturn(MediaPlayer.Status.ToString());
+                        }
+                        catch (Exception ex)
+                        {
+                            Log("[SetMediaUrl]" + ex, LogLevel.Error);
+                            ApiReturn("505 - internal server error");
+                        }
+
+                        break;
+                    case "/getmediaurl":
+                    case "/gmu":
+                        try
+                        {
+                            Log($"[GetMediaUrl] Url: {Settings.MediaUrl ?? "N/A"}", LogLevel.Sucess);
+                            ApiReturn(Settings.MediaUrl ?? "N/A");
+                        }
+                        catch (Exception ex)
+                        {
+                            Log("[SetMediaUrl]" + ex, LogLevel.Error);
+                            ApiReturn("505 - internal server error");
+                        }
+
+                        break;
+                    case "/favicon.ico":
+                        break;
+                    case "/service-worker.js":
+                        Log("Server starting...", LogLevel.Information);
+                        break;
+                    case "/sync":
+                    case "/s":
+
+                        if (Settings.MediaUrl == null)
+                            return;
+
+                        try
+                        {
+                            MediaPlayer?.Stop();
+                            MediaPlayer = null;
+                            MediaPlayer = new WebMediaPlayer(Settings.MediaUrl);
+                            Thread.Sleep(3000);
+                            MediaPlayer.Volume = Settings.Volume;
+                            Log($"[Sync] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
+                            ApiReturn(MediaPlayer.Status.ToString());
+                        }
+                        catch (Exception ex)
+                        {
+                            Log("[Sync]" + ex, LogLevel.Error);
+                            ApiReturn("505 - internal server error");
+                        }
+
+                        break;
+                    case "/playpause":
+                    case "/pp":
+                        try
+                        {
+                            if (MediaPlayer == null) throw new Exception("MediaPlayer was null");
+
+                            MediaPlayer.PlayPause();
+                            Log($"[PlayPause] MediaPlayer is now {MediaPlayer.Status}", LogLevel.Sucess);
+                            ApiReturn(MediaPlayer.Status.ToString());
+                        }
+                        catch (Exception ex)
+                        {
+                            Log("[PlayPause]" + ex, LogLevel.Error);
+                        }
+
+                        break;
+                    case "/getstate":
+                    case "/gs":
+                        try
+                        {
+                            if (MediaPlayer == null) throw new Exception("MediaPlayer was null");
+
+                            ApiReturn(MediaPlayer.Status.ToString());
+                            Log($"[GetState] MediaPlayer is now {MediaPlayer.Status}", LogLevel.Sucess);
+                        }
+                        catch (Exception ex)
+                        {
+                            Log("[GetState]" + ex, LogLevel.Error);
+                            ApiReturn("505 - internal server error");
+                        }
+                        break;
+                    case "/setvolume":
+                    case "/sv":
+                        try
+                        {
+                            if (MediaPlayer == null) throw new Exception("MediaPlayer was null");
+
+                            if (MediaPlayer.IsVolumeSetReady)
+                            {
+
+                                var Volume = request.Url.Query.Split(new string[] { "?percent=" }, StringSplitOptions.None).Last();
+                                if (float.TryParse(Volume, out var ParsedVolume))
+                                {
+                                    Settings.Volume = ParsedVolume;
+                                    Settings.Save();
+                                    MediaPlayer.Volume = ParsedVolume;
+                                    Log($"[SetVolume] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
+                                    ApiReturn(MediaPlayer.Volume.ToString());
+                                }
+
+                            }
+                            else
+                            {
+                                Log("[SetVolme] MediaPlayer was not ready to set volume", LogLevel.Warning);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Log("[SetVolume]" + ex, LogLevel.Error);
+                            ApiReturn("505 internal server error");
+                        }
+                        break;
+                    case "/getvolume":
+                    case "/gv":
+                        try
+                        {
+                            if (MediaPlayer == null) throw new Exception("MediaPlayer was null");
+
+                            ApiReturn(MediaPlayer.Volume.ToString());
+                            Log($"[GetVolume] MediaPlayer is {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
+
+                        }
+                        catch (Exception ex)
+                        {
+                            Log("[GetVolume]" + ex, LogLevel.Error);
+                            ApiReturn("505 - internal server error");
+                        }
+                        break;
+
+                    default:
+                        Log($"User request page that do not exist", LogLevel.Warning);
+                        ApiReturn("404 - Not Found");
+                        break;
+                }
+            }
+
+        }
+        catch (Exception e) { Log(e, LogLevel.Error); }
+
+    }
+    public static void Log(object Message, LogLevel Level = LogLevel.None)
+    {
+        switch (Level)
+        {
+            case LogLevel.Error:
+                Console.ForegroundColor = ConsoleColor.Red;
+                break;
+
+            case LogLevel.Warning:
+                Console.ForegroundColor = ConsoleColor.Yellow;
+                break;
+
+            case LogLevel.Information:
+                Console.ForegroundColor = ConsoleColor.Blue;
+                break;
+
+            case LogLevel.Sucess:
+                Console.ForegroundColor = ConsoleColor.Green;
+                break;
+
+            default:
+                Console.ForegroundColor = ConsoleColor.White;
+                break;
+        }
+
+        Console.Write(Level);
+        Console.ForegroundColor = ConsoleColor.White;
+        Console.Write($" | {Message} | ");
+        Console.ForegroundColor = ConsoleColor.DarkGray;
+        Console.WriteLine(DateTime.Now);
+        File.AppendAllText($@"{AppDomain.CurrentDomain.BaseDirectory}\Api.log", Level + $"{Level} | {Message} | {DateTime.Now}\n");
+        Console.ForegroundColor = ConsoleColor.White;
+
+    }
+    private async void ApiReturn(string Message)
+    {
+        if (LastResonse != null)
+        {
+            Log($"ApiReturn: {Message}", LogLevel.Information);
+            LastResonse.StatusCode = 200;
+            byte[] buffer = Encoding.UTF8.GetBytes(Message);
+            LastResonse.ContentLength64 = buffer.Length;
+            await LastResonse.OutputStream.WriteAsync(buffer, 0, buffer.Length);
+        }
+        else
+        {
+            Log("Could not return value, LastResponse was null", LogLevel.Warning);
+        }
+    }
+    private static string GetLocalIPAddress()
+    {
+        var host = Dns.GetHostEntry(Dns.GetHostName());
+        foreach (var ip in host.AddressList)
+        {
+            if (ip.AddressFamily == AddressFamily.InterNetwork)
+            {
+                return ip.ToString();
+            }
+        }
+        throw new Exception("No network adapters with an IPv4 address in the system!");
+    }
+}
+
+public enum LogLevel
+{
+    None = -1,
+    Information = 1,
+    Warning = 2,
+    Error = 3,
+    Sucess = 0
+}
