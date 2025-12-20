@@ -9,15 +9,20 @@ public class ApiServer
     public static ApiSettings Settings { get; set; } = ApiSettings.Load();
     private WebMediaPlayer? MediaPlayer { get; set; }
     private HttpListenerResponse? LastResonse;
-    private string LocalUrl = $"http://{GetLocalIPAddress()}:2829/";
+    private readonly string LocalUrl = $"http://{GetLocalIPAddress()}:2829/";
 
-    public void Start()
+    public async 
+    Task
+Start()
     {
         if (Settings.MediaUrl != null)
-            MediaPlayer = new WebMediaPlayer(Settings.MediaUrl);
-        
+        {
+            MediaPlayer = new WebMediaPlayer();
+            await MediaPlayer.Start(Settings.MediaUrl);
+        }
+
         // Create an HTTP listener
-        HttpListener listener = new HttpListener();
+        HttpListener listener = new();
         listener.Prefixes.Add(LocalUrl);
         listener.Start();
 
@@ -47,18 +52,16 @@ public class ApiServer
                 {
                     case "/setmediaurl":
                     case "/smu":
-                        var Url = request.Url.Query.Split(new string[] { "?url=" }, StringSplitOptions.None).Last();
+                        var Url = request.Url.Query.Split(["?url="], StringSplitOptions.None).Last();
                         Settings.MediaUrl = Url;
                         Settings.Save();
 
                         try
                         {
-                            if (MediaPlayer != null)
-                            {
-                                MediaPlayer.Stop();
-                                MediaPlayer = null;
-                            }
-                            MediaPlayer = new WebMediaPlayer(Settings.MediaUrl);
+                            MediaPlayer?.Stop();
+                            MediaPlayer = null;
+                            MediaPlayer = new WebMediaPlayer();
+                            await MediaPlayer.Start(Settings.MediaUrl ?? Url);
                             Thread.Sleep(3000);
                             MediaPlayer.Volume = Settings.Volume;
                             Log($"[SetMediaUrl] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
@@ -92,18 +95,29 @@ public class ApiServer
                         break;
                     case "/sync":
                     case "/s":
-
-                        if (Settings.MediaUrl == null)
-                            return;
-
                         try
                         {
+                            if (Settings.MediaUrl == null)
+                                return;
+
+                            var WasPlaying = MediaPlayer?.Status == StreamingPlaybackState.Play;
                             MediaPlayer?.Stop();
                             MediaPlayer = null;
-                            MediaPlayer = new WebMediaPlayer(Settings.MediaUrl);
-                            Thread.Sleep(3000);
-                            MediaPlayer.Volume = Settings.Volume;
-                            Log($"[Sync] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
+                            MediaPlayer = new WebMediaPlayer();
+                            if (await MediaPlayer.Start(Settings.MediaUrl))
+                            {
+                                Thread.Sleep(3000);
+                                MediaPlayer.Volume = Settings.Volume;
+
+                                if (WasPlaying)
+                                    MediaPlayer.PlayPause();
+
+                                Log($"[Sync] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
+                            }
+                            else
+                            {
+                                Log($"[Sync] MediaPlayer do not start (check if media url is valid)", LogLevel.Warning);
+                            }
                             ApiReturn(MediaPlayer.Status.ToString());
                         }
                         catch (Exception ex)
@@ -117,7 +131,11 @@ public class ApiServer
                     case "/pp":
                         try
                         {
-                            if (MediaPlayer == null) throw new Exception("MediaPlayer was null");
+                            if (MediaPlayer == null || Settings.MediaUrl == null) throw new Exception("MediaPlayer was null");
+
+                            if (MediaPlayer.Status == StreamingPlaybackState.Stopped)
+                                if (!await MediaPlayer.Start(Settings.MediaUrl))
+                                    return;
 
                             MediaPlayer.PlayPause();
                             Log($"[PlayPause] MediaPlayer is now {MediaPlayer.Status}", LogLevel.Sucess);
@@ -150,23 +168,15 @@ public class ApiServer
                         {
                             if (MediaPlayer == null) throw new Exception("MediaPlayer was null");
 
-                            if (MediaPlayer.IsVolumeSetReady)
-                            {
 
-                                var Volume = request.Url.Query.Split(new string[] { "?percent=" }, StringSplitOptions.None).Last();
-                                if (float.TryParse(Volume, out var ParsedVolume))
-                                {
-                                    Settings.Volume = ParsedVolume;
-                                    Settings.Save();
-                                    MediaPlayer.Volume = ParsedVolume;
-                                    Log($"[SetVolume] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
-                                    ApiReturn(MediaPlayer.Volume.ToString());
-                                }
-
-                            }
-                            else
+                            var Volume = request.Url.Query.Split(["?percent="], StringSplitOptions.None).Last();
+                            if (float.TryParse(Volume, out var ParsedVolume))
                             {
-                                Log("[SetVolme] MediaPlayer was not ready to set volume", LogLevel.Warning);
+                                Settings.Volume = ParsedVolume;
+                                Settings.Save();
+                                MediaPlayer.Volume = ParsedVolume;
+                                Log($"[SetVolume] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
+                                ApiReturn(MediaPlayer.Volume.ToString());
                             }
                         }
                         catch (Exception ex)
@@ -205,35 +215,20 @@ public class ApiServer
     }
     public static void Log(object Message, LogLevel Level = LogLevel.None)
     {
-        switch (Level)
+        Console.ForegroundColor = Level switch
         {
-            case LogLevel.Error:
-                Console.ForegroundColor = ConsoleColor.Red;
-                break;
-
-            case LogLevel.Warning:
-                Console.ForegroundColor = ConsoleColor.Yellow;
-                break;
-
-            case LogLevel.Information:
-                Console.ForegroundColor = ConsoleColor.Blue;
-                break;
-
-            case LogLevel.Sucess:
-                Console.ForegroundColor = ConsoleColor.Green;
-                break;
-
-            default:
-                Console.ForegroundColor = ConsoleColor.White;
-                break;
-        }
-
+            LogLevel.Error => ConsoleColor.Red,
+            LogLevel.Warning => ConsoleColor.Yellow,
+            LogLevel.Information => ConsoleColor.Blue,
+            LogLevel.Sucess => ConsoleColor.Green,
+            _ => ConsoleColor.White,
+        };
         Console.Write(Level);
         Console.ForegroundColor = ConsoleColor.White;
         Console.Write($" | {Message} | ");
         Console.ForegroundColor = ConsoleColor.DarkGray;
         Console.WriteLine(DateTime.Now);
-        File.AppendAllText($@"{AppDomain.CurrentDomain.BaseDirectory}\Api.log", Level + $"{Level} | {Message} | {DateTime.Now}\n");
+        File.AppendAllText($@"{AppDomain.CurrentDomain.BaseDirectory}\ApiServer.log", Level + $"{Level} | {Message} | {DateTime.Now}\n");
         Console.ForegroundColor = ConsoleColor.White;
 
     }
@@ -245,7 +240,7 @@ public class ApiServer
             LastResonse.StatusCode = 200;
             byte[] buffer = Encoding.UTF8.GetBytes(Message);
             LastResonse.ContentLength64 = buffer.Length;
-            await LastResonse.OutputStream.WriteAsync(buffer, 0, buffer.Length);
+            await LastResonse.OutputStream.WriteAsync(buffer);
         }
         else
         {

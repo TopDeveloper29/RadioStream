@@ -31,7 +31,7 @@
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             
-                            <Slider x:Name="Volume" Value="50" IsEnabled="False" Grid.Column="0" VerticalAlignment="Center" ManipulationMode="All" ManipulationCompleted="Volume_ManipulationCompleted"/>
+                            <Slider x:Name="Volume" Value="50" IsEnabled="False" Grid.Column="0" VerticalAlignment="Center" ManipulationMode="All" ManipulationCompleted="Volume_ManipulationCompleted" ManipulationStarted="Volume_ManipulationStarted"/>
                             <TextBlock x:Name="VolumeText" Text="50%" Grid.Column="1" VerticalAlignment="Center"/>
                         </Grid>
                         <Button x:Name="PlayPauseButton" Grid.Column="2" IsEnabled="False" Tag="Play" Click="PlayPauseButton_Click">

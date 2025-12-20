@@ -1,63 +1,96 @@
-﻿using NAudio.Wave;
+using System;
+using NAudio.Wave;
 
 namespace RadioStream.Server;
 
 public class WebMediaPlayer
 {
-    private BufferedWaveProvider? bufferedWaveProvider { get; set; }
-    private IWavePlayer? waveOut { get; set; }
+    private BufferedWaveProvider? BufferedWaveProvider { get; set; }
+    private WaveOutEvent? WaveOut { get; set; }
     private bool MediaDownloaded { get; set; }
     private HttpClient? WebMediaClient { get; set; }
     private VolumeWaveProvider16? VolumeProvider { get; set; }
-    public bool IsVolumeSetReady
+    public float Volume
     {
         get
         {
-            if (VolumeProvider != null)
+            try
             {
-                return true;
+                if (VolumeProvider == null)
+                    return 0;
+
+                // Convert linear volume back to percent
+                return (float)(Math.Log10(VolumeProvider.Volume) * 20 + 60) * 100f / 60f;
             }
-            return false;
+            catch(Exception ex)
+            {
+                ApiServer.Log($"[VOLUME_GET] Fail to get volume, {ex.Message}", LogLevel.Error);
+                return 5;
+            }
+        }
+        set
+        {
+            try
+            {
+                if (VolumeProvider == null)
+                    return;
+
+                // Clamp input
+                var percent = Math.Clamp(value, 0f, 100f);
+
+                // Convert percent to dB range (-60 dB to 0 dB)
+                var dB = (percent / 100f) * 60f - 60f;
+
+                // Convert dB to linear gain
+                VolumeProvider.Volume = (float)Math.Pow(10, dB / 20f);
+            }
+            catch(Exception ex)
+            {
+                ApiServer.Log($"[VOLUME_SET] Fail to set volume, {ex.Message}", LogLevel.Error);
+            }
         }
     }
-    public float Volume
-    {
-        get => (VolumeProvider?.Volume * 50) ?? 0;
-        set => VolumeProvider?.Volume = (value / 50);
-    }
 
-    public StreamingPlaybackState Status { get; private set; }
-
-    public WebMediaPlayer(string Url)
+    public StreamingPlaybackState Status { get; private set; } = StreamingPlaybackState.Stopped;
+    
+    public async Task<bool> Start(string Url)
     {
-        Status = StreamingPlaybackState.Buffering;
-        ThreadPool.QueueUserWorkItem(StreamMp3, Url);
+        if (await IsUrlReachableAsync(Url))
+        {
+            Status = StreamingPlaybackState.Buffering;
+            ThreadPool.QueueUserWorkItem(StreamMp3, Url);
+            return true;
+        }
+        return false;
     }
 
     public void PlayPause()
     {
-        if (waveOut == null)
+        if (WaveOut == null)
             return;
 
             if (Status == StreamingPlaybackState.Play)
             {
-                waveOut.Pause();
+                WaveOut.Pause();
                 Status = StreamingPlaybackState.Pause;
             }
             else
             {
-                waveOut.Play();
+                WaveOut.Play();
                 Status = StreamingPlaybackState.Play;
             }
 
     }
     public void Stop()
     {
+        if (WaveOut == null)
+            return;
+
         Status = StreamingPlaybackState.Stopped;
-        waveOut?.Stop();
-        waveOut?.Dispose();
-        waveOut = null;
-        bufferedWaveProvider = null;
+        WaveOut?.Stop();
+        WaveOut?.Dispose();
+        WaveOut = null;
+        BufferedWaveProvider = null;
         WebMediaClient = null;
     }
 
@@ -65,7 +98,7 @@ public class WebMediaPlayer
     {
         MediaDownloaded = false;
         var url = (string)state;
-        if (WebMediaClient == null) WebMediaClient = new HttpClient();
+        WebMediaClient ??= new HttpClient();
         Stream stream;
         try
         {
@@ -74,11 +107,12 @@ public class WebMediaPlayer
         catch (Exception e)
         {
             ApiServer.Log(e, LogLevel.Error);
+            Stop();
             return;
         }
 
         var buffer = new byte[16384 * 4];
-        IMp3FrameDecompressor decompressor = null;
+        AcmMp3FrameDecompressor? decompressor = null;
         try
         {
             using (stream)
@@ -107,16 +141,18 @@ public class WebMediaPlayer
                         if (decompressor == null)
                         {
                             decompressor = CreateFrameDecompressor(frame);
-                            bufferedWaveProvider = new BufferedWaveProvider(decompressor.OutputFormat);
-                            bufferedWaveProvider.BufferDuration = TimeSpan.FromSeconds(20);
+                            BufferedWaveProvider = new(decompressor.OutputFormat)
+                            {
+                                BufferDuration = TimeSpan.FromSeconds(20)
+                            };
                         }
 
-                        if (bufferedWaveProvider != null)
+                        if (BufferedWaveProvider != null)
                         {
                             var decompressed = decompressor.DecompressFrame(frame, buffer, 0);
-                            bufferedWaveProvider.AddSamples(buffer, 0, decompressed);
+                            BufferedWaveProvider.AddSamples(buffer, 0, decompressed);
 
-                            if (bufferedWaveProvider != null && waveOut == null)
+                            if (BufferedWaveProvider != null && WaveOut == null)
                             {
                                 CreateWaveOut();
                             }
@@ -128,38 +164,59 @@ public class WebMediaPlayer
                 decompressor?.Dispose();
             }
         }
+        catch
+        {
+            Stop();
+        }
         finally
         {
             decompressor?.Dispose();
         }
     }
-    private static IMp3FrameDecompressor CreateFrameDecompressor(Mp3Frame frame)
+    private static AcmMp3FrameDecompressor CreateFrameDecompressor(Mp3Frame frame)
     {
         WaveFormat waveFormat = new Mp3WaveFormat(frame.SampleRate, frame.ChannelMode == ChannelMode.Mono ? 1 : 2,
             frame.FrameLength, frame.BitRate);
         return new AcmMp3FrameDecompressor(waveFormat);
     }
 
-    private bool IsBufferNearlyFull => bufferedWaveProvider != null && bufferedWaveProvider.BufferLength - bufferedWaveProvider.BufferedBytes < bufferedWaveProvider.WaveFormat.AverageBytesPerSecond / 4;
+    private bool IsBufferNearlyFull => BufferedWaveProvider != null && BufferedWaveProvider.BufferLength - BufferedWaveProvider.BufferedBytes < BufferedWaveProvider.WaveFormat.AverageBytesPerSecond / 4;
 
     private void CreateWaveOut()
     {
-        if (waveOut == null && bufferedWaveProvider != null)
+        if (WaveOut == null && BufferedWaveProvider != null)
         {
-            waveOut = new WaveOutEvent
+            WaveOut = new WaveOutEvent
             {
                 DesiredLatency = 200 // ms (optional, helps with streaming)
             };
 
-            VolumeProvider = new VolumeWaveProvider16(bufferedWaveProvider)
+            VolumeProvider = new VolumeWaveProvider16(BufferedWaveProvider)
             {
                 Volume = ApiServer.Settings.Volume / 50
             };
 
-            waveOut.Init(VolumeProvider);
-            waveOut.Play();
+            WaveOut.Init(VolumeProvider);
+        }
+    }
 
-            Status = StreamingPlaybackState.Play;
+    public static async Task<bool> IsUrlReachableAsync(string url, int timeoutMs = 10000)
+    {
+        try
+        {
+            using var client = new HttpClient
+            {
+                Timeout = TimeSpan.FromMilliseconds(timeoutMs)
+            };
+
+            using var request = new HttpRequestMessage(HttpMethod.Head, url);
+            using var response = await client.SendAsync(request);
+
+            return response.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
         }
     }
 

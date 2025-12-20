@@ -19,7 +19,6 @@ internal class RadioStreamApiClient
                 if (Result != null)
                 {
                     var Url = await Result.Content.ReadAsStringAsync();
-                    Debug.WriteLine("URL:" + Url);
                     return Url;
                 }
             }

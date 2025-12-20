@@ -8,8 +8,9 @@ namespace RadioStream;
 
 public sealed partial class MainPage : Page
 {
+    private bool UserManipulating { get; set; } = false;
     private RadioStreamApiClient ApiClient { get; set; } = new RadioStreamApiClient();
-    private CancellationTokenSource CurrentUpdateTask_Cts { get; set; }
+    private CancellationTokenSource? CurrentUpdateTask_Cts { get; set; }
     private Task? CurrentUpdateTask { get; set; }
     public MainPage() => InitializeComponent();
 
@@ -54,7 +55,7 @@ public sealed partial class MainPage : Page
     {
         if (IsValidUrl(sender.Text))
         {
-            CurrentUpdateTask_Cts.Cancel();
+            CurrentUpdateTask_Cts?.Cancel();
             CurrentUpdateTask = UpdateTask();
             CurrentUpdateTask.Start();
             MainInfoBar.Visibility = Visibility.Collapsed;
@@ -73,12 +74,15 @@ public sealed partial class MainPage : Page
             SetEnable(false);
         }
     }
+    private void Volume_ManipulationStarted(object sender, Microsoft.UI.Xaml.Input.ManipulationStartedRoutedEventArgs e) => UserManipulating = true;
+
     private async void Volume_ManipulationCompleted(object sender, Microsoft.UI.Xaml.Input.ManipulationCompletedRoutedEventArgs e)
     {
         var NewVolume = await ApiClient.SetVolume((float)Volume.Value);
         SetVolume(NewVolume);
+        UserManipulating = false;
     }
-    private void MainInfoBar_CloseButtonClick(InfoBar sender, object args) => sender.Visibility = Visibility.Collapsed;
+    private void MainInfoBar_CloseButtonClick(InfoBar sender, object args) => MainInfoBar.Visibility = Visibility.Collapsed;
     private async void PlayPauseButton_Click(object sender, RoutedEventArgs e)
     {
         var NewState = await ApiClient.PlayPause();
@@ -91,12 +95,11 @@ public sealed partial class MainPage : Page
     #region Helper method
     public static bool IsValidUrl(string urlString)
     {
-        Uri validatedUri;
         // Attempt to create an absolute URI from the input string.
-        bool result = Uri.TryCreate(urlString, UriKind.Absolute, out validatedUri);
+        bool result = Uri.TryCreate(urlString, UriKind.Absolute, out Uri? validatedUri);
 
         // Check if TryCreate was successful AND the scheme is http or https.
-        if (result && (validatedUri.Scheme == Uri.UriSchemeHttp || validatedUri.Scheme == Uri.UriSchemeHttps))
+        if (result && (validatedUri?.Scheme == Uri.UriSchemeHttp || validatedUri?.Scheme == Uri.UriSchemeHttps))
         {
             return true;
         }
@@ -119,7 +122,7 @@ public sealed partial class MainPage : Page
     }
     private void SetVolume(float NewVolume)
     {
-        VolumeText.Text = NewVolume + "%";
+        VolumeText.Text = Math.Round(NewVolume,0) + "%";
         Volume.Value = (double)NewVolume;
     }
     private Task UpdateTask()
@@ -136,7 +139,10 @@ public sealed partial class MainPage : Page
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     UpdateButtonIcon(State);
-                    SetVolume(Volume);
+
+                    if(UserManipulating == false)
+                        SetVolume(Volume);
+
                     Exit = (IsLoaded == false);
                 });
                 Thread.Sleep(1500);
