@@ -1,1 +1,8 @@
 # RadioStream
+
+## Client
+<img width="507" height="275" alt="Client" src="https://github.com/user-attachments/assets/9ab4fd74-3788-485d-9b39-7c7c6f8ea699" />
+
+
+## Server
+<img width="812" height="162" alt="Server" src="https://github.com/user-attachments/assets/320151e3-f0e5-4456-9dee-79024f3d2bd3" />
