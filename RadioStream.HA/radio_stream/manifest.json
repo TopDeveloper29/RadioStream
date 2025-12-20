@@ -1,0 +1,11 @@
+{
+  "domain": "radio_stream",
+  "name": "Radio Stream",
+  "version": "1.4.2",
+  "documentation": "https://github.com/TopDeveloper29/RadioStream",
+  "issue_tracker": "https://github.com/TopDeveloper29/RadioStream",
+  "codeowners": ["@TopDeveloper29"],
+  "config_flow": true,
+  "requirements": [],
+  "iot_class": "local_polling"
+}
