@@ -5,7 +5,7 @@ It allow you to integrate RadioStream.Server to Home Assistant
 
 ## Setup
 
-- Download integration zip file.
+- Download integration zip file [Download](https://github.com/TopDeveloper29/RadioStream/releases/download/1.2.2/RadioStream.HA.zip).
 - Copy **radio_stream** folder to your **homeassistant\custom_components** folder.
    > **homeassistant** folder is the one that contain **configuration.yaml**.
 - Restart Home Assistant.
@@ -13,4 +13,5 @@ It allow you to integrate RadioStream.Server to Home Assistant
 - Search for Radio Stream and click on it.
 - Fill the required information url of the server api and url that you want to stream.
 - That it you will now have an media_player entity that control the server.
+
 
