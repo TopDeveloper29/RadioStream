@@ -23,5 +23,6 @@ It stream the audio from the url that you configure using the api (/SetMediaUrl)
 It allow you to integrate RadioStream.Server to Home Assistant
 
 [How to setup](https://github.com/TopDeveloper29/RadioStream/tree/master/RadioStream.HA)
+
 <img width="723" height="713" alt="image" src="https://github.com/user-attachments/assets/29ec74ff-07b0-4358-9b9d-978cd51abfd2" />
 
