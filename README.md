@@ -18,3 +18,9 @@ It stream the audio from the url that you configure using the api (/SetMediaUrl)
 | /SetVolume | /sv | Set the current volume of the media player |
 
 <img width="812" height="162" alt="Server" src="https://github.com/user-attachments/assets/485835f2-d08c-4ae6-9dd1-8343e7861ecb" />
+
+## Home assistant
+It allow you to integrate RadioStream.Server to Home Assistant
+[Instruction](https://github.com/TopDeveloper29/RadioStream/tree/master/RadioStream.HA)
+<img width="723" height="713" alt="image" src="https://github.com/user-attachments/assets/29ec74ff-07b0-4358-9b9d-978cd51abfd2" />
+
