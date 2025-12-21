@@ -11,9 +11,7 @@ public class ApiServer
     private HttpListenerResponse? LastResonse;
     private readonly string LocalUrl = $"http://{GetLocalIPAddress()}:2829/";
 
-    public async 
-    Task
-Start()
+    public async Task Start(string? Port)
     {
         if (Settings.MediaUrl != null)
         {
@@ -23,10 +21,13 @@ Start()
 
         // Create an HTTP listener
         HttpListener listener = new();
-        listener.Prefixes.Add(LocalUrl);
+        var Url = Port != null ? LocalUrl.Replace("2829", Port) : LocalUrl;
+        var FwPort = int.Parse(Url.Split(":").Last().TrimEnd('/'));
+        FirewallHelper.AddInboundPortRuleIfMissing($"RadioStream.Server ({FwPort})", FwPort);
+        listener.Prefixes.Add(Url);
         listener.Start();
 
-        Log($"Listening for requests at {LocalUrl}", LogLevel.Information);
+        Log($"Listening for requests at {Url}", LogLevel.Information);
 
         // Handle requests asynchronously
         Task.Run(() => HandleRequests(listener));
