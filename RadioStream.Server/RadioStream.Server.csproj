@@ -9,6 +9,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>radio_stream.ico</ApplicationIcon>
     <StartupObject>Program</StartupObject>
+    <AssemblyVersion>26.8.19.1</AssemblyVersion>
+    <FileVersion>26.8.19.1</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>

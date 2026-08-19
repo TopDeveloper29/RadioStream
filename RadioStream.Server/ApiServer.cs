@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -59,12 +60,7 @@ public class ApiServer
 
                         try
                         {
-                            MediaPlayer?.Stop();
-                            MediaPlayer = null;
-                            MediaPlayer = new WebMediaPlayer();
-                            await MediaPlayer.Start(Settings.MediaUrl ?? Url);
-                            Thread.Sleep(3000);
-                            MediaPlayer.Volume = Settings.Volume;
+                            SyncMediaPlayer();
                             Log($"[SetMediaUrl] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
                             ApiReturn(MediaPlayer.Status.ToString());
                         }
@@ -98,27 +94,7 @@ public class ApiServer
                     case "/s":
                         try
                         {
-                            if (Settings.MediaUrl == null)
-                                return;
-
-                            var WasPlaying = MediaPlayer?.Status == StreamingPlaybackState.Play;
-                            MediaPlayer?.Stop();
-                            MediaPlayer = null;
-                            MediaPlayer = new WebMediaPlayer();
-                            if (await MediaPlayer.Start(Settings.MediaUrl))
-                            {
-                                Thread.Sleep(3000);
-                                MediaPlayer.Volume = Settings.Volume;
-
-                                if (WasPlaying)
-                                    MediaPlayer.PlayPause();
-
-                                Log($"[Sync] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
-                            }
-                            else
-                            {
-                                Log($"[Sync] MediaPlayer do not start (check if media url is valid)", LogLevel.Warning);
-                            }
+                            SyncMediaPlayer();
                             ApiReturn(MediaPlayer.Status.ToString());
                         }
                         catch (Exception ex)
@@ -213,6 +189,37 @@ public class ApiServer
         }
         catch (Exception e) { Log(e, LogLevel.Error); }
 
+    }
+    private async void SyncMediaPlayer(bool AutoSync = false)
+    {
+        Debug.WriteLine(nameof(SyncMediaPlayer));
+        if (Settings.MediaUrl == null)
+            return;
+
+        var WasPlaying = MediaPlayer?.Status == StreamingPlaybackState.Play;
+
+        if (AutoSync)
+            WasPlaying = true;
+
+        MediaPlayer?.Stop();
+        MediaPlayer?.SyncIsRequired -= (s, e) => SyncMediaPlayer();
+        MediaPlayer = null;
+        MediaPlayer = new WebMediaPlayer();
+        MediaPlayer.SyncIsRequired += (s, e) => SyncMediaPlayer(true);
+        if (await MediaPlayer.Start(Settings.MediaUrl))
+        {
+            Thread.Sleep(3000);
+            MediaPlayer.Volume = Settings.Volume;
+
+            if (WasPlaying)
+                MediaPlayer.PlayPause();
+
+            Log($"[Sync] MediaPlayer is now {MediaPlayer.Status} at {MediaPlayer.Volume}%", LogLevel.Sucess);
+        }
+        else
+        {
+            Log($"[Sync] MediaPlayer do not start (check if media url is valid)", LogLevel.Warning);
+        }
     }
     public static void Log(object Message, LogLevel Level = LogLevel.None)
     {

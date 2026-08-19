@@ -30,5 +30,7 @@
     <PropertyGroup>
         <UnoIconForegroundFile>Assets\radio_stream.png</UnoIconForegroundFile>
         <UnoSplashScreenFile>Assets\radio_stream_splash.png</UnoSplashScreenFile>
+        <AssemblyVersion>26.8.19.9</AssemblyVersion>
+        <FileVersion>26.8.19.9</FileVersion>
     </PropertyGroup>
 </Project>

@@ -10,6 +10,8 @@ public class WebMediaPlayer
     private bool MediaDownloaded { get; set; }
     private HttpClient? WebMediaClient { get; set; }
     private VolumeWaveProvider16? VolumeProvider { get; set; }
+    private DateTime? LastPauseTime { get; set; }
+    public event EventHandler? SyncIsRequired;
     public float Volume
     {
         get
@@ -22,7 +24,7 @@ public class WebMediaPlayer
                 // Convert linear volume back to percent
                 return (float)(Math.Log10(VolumeProvider.Volume) * 20 + 60) * 100f / 60f;
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
                 ApiServer.Log($"[VOLUME_GET] Fail to get volume, {ex.Message}", LogLevel.Error);
                 return 5;
@@ -44,7 +46,7 @@ public class WebMediaPlayer
                 // Convert dB to linear gain
                 VolumeProvider.Volume = (float)Math.Pow(10, dB / 20f);
             }
-            catch(Exception ex)
+            catch (Exception ex)
             {
                 ApiServer.Log($"[VOLUME_SET] Fail to set volume, {ex.Message}", LogLevel.Error);
             }
@@ -52,7 +54,7 @@ public class WebMediaPlayer
     }
 
     public StreamingPlaybackState Status { get; private set; } = StreamingPlaybackState.Stopped;
-    
+
     public async Task<bool> Start(string Url)
     {
         if (await IsUrlReachableAsync(Url))
@@ -69,16 +71,25 @@ public class WebMediaPlayer
         if (WaveOut == null)
             return;
 
-            if (Status == StreamingPlaybackState.Play)
+        if (Status == StreamingPlaybackState.Play)
+        {
+            LastPauseTime = DateTime.Now;
+            WaveOut.Pause();
+            Status = StreamingPlaybackState.Pause;
+        }
+        else
+        {
+            if (LastPauseTime != null && (DateTime.Now - LastPauseTime.Value).TotalMinutes > 15)
             {
-                WaveOut.Pause();
-                Status = StreamingPlaybackState.Pause;
+                Stop();
+                SyncIsRequired?.Invoke(this, EventArgs.Empty);
             }
             else
             {
                 WaveOut.Play();
                 Status = StreamingPlaybackState.Play;
             }
+        }
 
     }
     public void Stop()

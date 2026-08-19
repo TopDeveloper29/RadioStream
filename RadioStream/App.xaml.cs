@@ -1,6 +1,5 @@
 using Microsoft.UI.Windowing;
-using Uno.Resizetizer;
-using Windows.UI;
+using Windows.Graphics;
 
 namespace RadioStream;
 
@@ -89,24 +88,40 @@ public partial class App : Application
             // parameter
             rootFrame.Navigate(typeof(MainPage), args.Arguments);
         }
-        // Ensure the current window is active
-        MainWindow.Activate();
 
-#if WINAPPSDK_PACKAGED
-        MainWindow.AppWindow.Resize(new Windows.Graphics.SizeInt32(540, 300));
+
         MainWindow.ExtendsContentIntoTitleBar = true;
         MainWindow.SystemBackdrop = new DesktopAcrylicBackdrop();
-
-        var presenter = MainWindow.AppWindow.Presenter as OverlappedPresenter;
+        ResizeRelativeToScreen(0.21, 0.2);
 
         // Set IsMaximizable to false to disable and hide the button
-        if (presenter != null)
+        if (MainWindow.AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsResizable = false;
             presenter.IsMinimizable = false;
             presenter.IsMaximizable = false;
         }
 
-#endif
+        // Ensure the current window is active
+        MainWindow.Activate();
+
+    }
+
+    public void ResizeRelativeToScreen(double widthRatio, double heightRatio)
+    {
+        var displayArea = DisplayArea.GetFromWindowId(MainWindow.AppWindow.Id, DisplayAreaFallback.Nearest); ;
+        var workArea = displayArea.WorkArea; // excludes taskbar
+
+        var targetWidth = (int)(workArea.Width * widthRatio);
+        var targetHeight = (int)(workArea.Height * heightRatio);
+
+        var x = workArea.X + (workArea.Width - targetWidth) / 2;
+        var y = workArea.Y + (workArea.Height - targetHeight) / 2;
+
+        var size = new SizeInt32();
+        size.Width = targetWidth;
+        size.Height = targetHeight;
+
+        MainWindow.AppWindow.Resize(size);
     }
 }
